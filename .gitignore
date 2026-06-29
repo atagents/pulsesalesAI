@@ -1,0 +1,19 @@
+.env
+.env.*
+!.env.example
+__pycache__/
+*.pyc
+.venv/
+node_modules/
+.next/
+out/
+dist/
+*.egg-info/
+.DS_Store
+
+# Local Claude Code session state — never commit
+.claude/
+
+# Cloudflare tunnel credentials (SECRET — file-transfer only, never commit)
+infra/*.json
+*.cloudflared.json

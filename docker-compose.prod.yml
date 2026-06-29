@@ -1,0 +1,42 @@
+# Production override — run on the VPS with:
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml --profile voice up -d --build
+#
+# What it changes vs dev:
+#   - Adds Caddy: automatic HTTPS (Let's Encrypt) for $DOMAIN, proxying to the
+#     dashboard. The dashboard's own /api rewrite reaches the backend internally,
+#     so ONLY ports 80/443 are exposed to the internet.
+#   - Removes the host port mappings for postgres / backend / dashboard
+#     (internal Docker network only). Requires Docker Compose v2.24+ for !override.
+#
+# Voice media goes through LiveKit Cloud (wss://…livekit.cloud) — the voice-agent
+# connects OUTBOUND, so no UDP ports are needed here. See docs/DEPLOY.md.
+
+services:
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    environment:
+      DOMAIN: ${DOMAIN:-callcoach.live}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"   # HTTP/3
+    volumes:
+      - ./infra/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - dashboard
+
+  postgres:
+    ports: !override []
+
+  backend:
+    ports: !override []
+
+  dashboard:
+    ports: !override []
+
+volumes:
+  caddy_data:
+  caddy_config:

@@ -1,0 +1,63 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root { color-scheme: light dark; }
+
+body {
+  @apply bg-neutral-50 text-neutral-900 dark:bg-neutral-950 dark:text-neutral-100;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  /* Reserve space for the iOS safe-area on devices with home indicator */
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+/* Apple-style frosted-glass surface used for the mobile bottom nav and modals */
+.ios-glass {
+  background: rgba(255, 255, 255, 0.72);
+  backdrop-filter: saturate(180%) blur(20px);
+  -webkit-backdrop-filter: saturate(180%) blur(20px);
+}
+.dark .ios-glass {
+  background: rgba(20, 20, 22, 0.78);
+}
+
+/* Spring-style press animation Apple uses for tappable buttons */
+.ios-press {
+  transition: transform 200ms cubic-bezier(0.32, 0.72, 0, 1),
+              opacity   200ms cubic-bezier(0.32, 0.72, 0, 1),
+              box-shadow 200ms cubic-bezier(0.32, 0.72, 0, 1);
+}
+.ios-press:active:not(:disabled) {
+  transform: scale(0.96);
+  opacity: 0.85;
+}
+
+/* Inputs match Apple's filled style — no harsh borders, soft fill instead */
+.ios-input {
+  @apply h-10 rounded-ios border border-neutral-200/70 dark:border-neutral-800
+         bg-white/80 dark:bg-neutral-900/60 px-3 text-[15px]
+         placeholder:text-neutral-400 dark:placeholder:text-neutral-500
+         focus:outline-none focus:ring-2 focus:ring-brand/40 focus:border-brand
+         transition-shadow;
+}
+
+/* Mobile-friendly tap targets — iOS HIG = 44pt minimum */
+@media (max-width: 768px) {
+  button, [role="button"], a {
+    min-height: 32px;
+  }
+  /* Hide desktop-only sidebar link rows, show mobile nav instead */
+  .desktop-only { display: none !important; }
+}
+@media (min-width: 769px) {
+  .mobile-only { display: none !important; }
+}
+
+/* Respect prefers-reduced-motion */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

@@ -1,0 +1,124 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: voicesales
+      POSTGRES_PASSWORD: voicesales
+      POSTGRES_DB: voicesales
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./infra/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U voicesales"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build:
+      context: ./backend
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgresql+psycopg://voicesales:voicesales@postgres:5432/voicesales
+      API_TOKEN: ${API_TOKEN:-dev-token}
+      VOICE_PROVIDER: ${VOICE_PROVIDER:-openai_realtime}
+      LLM_PROVIDER: ${LLM_PROVIDER:-openai}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_REALTIME_MODEL: ${OPENAI_REALTIME_MODEL:-gpt-realtime-1.5}
+      OPENAI_REALTIME_VOICE: ${OPENAI_REALTIME_VOICE:-alloy}
+      OPENAI_REALTIME_BASE: ${OPENAI_REALTIME_BASE:-https://api.openai.com/v1}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      LIVEKIT_URL: ${LIVEKIT_URL:-ws://livekit:7880}
+      # What the BROWSER connects to. localhost in dev; your tunnel URL in prod.
+      LIVEKIT_PUBLIC_URL: ${LIVEKIT_PUBLIC_URL:-ws://localhost:7880}
+      LIVEKIT_API_KEY: ${LIVEKIT_API_KEY:-devkey}
+      LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET:-secret}
+      CARTESIA_API_KEY: ${CARTESIA_API_KEY:-}
+      ELEVENLABS_API_KEY: ${ELEVENLABS_API_KEY:-}
+      DEFAULT_VOICE_TIER: ${DEFAULT_VOICE_TIER:-balanced}
+      VAPI_API_KEY: ${VAPI_API_KEY:-}
+      DRY_RUN: ${DRY_RUN:-false}
+    volumes:
+      - ./backend/app:/app/app
+      - ./backend/scripts:/app/scripts
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--reload"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "8000:8000"
+
+  dashboard:
+    build:
+      context: ./dashboard
+    restart: unless-stopped
+    environment:
+      # Same-origin proxy: browser fetches /api/* and Next.js forwards to backend.
+      # Works locally AND through tunnels (ngrok / cloudflared) without changes.
+      NEXT_PUBLIC_API_URL: /api
+      NEXT_PUBLIC_API_TOKEN: ${API_TOKEN:-dev-token}
+      BACKEND_URL_INTERNAL: http://backend:8000
+      # Login gate: two roles. Admin = full dashboard, User = clean customer portal.
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-changeme-admin}
+      USER_PASSWORD: ${USER_PASSWORD:-changeme-user}
+      AUTH_SECRET: ${AUTH_SECRET:-pulse-dev-secret-change-me}
+    depends_on:
+      - backend
+    ports:
+      - "3000:3000"
+
+  voice-agent:
+    build:
+      context: ./voice-agent
+    restart: unless-stopped
+    environment:
+      LIVEKIT_URL: ${LIVEKIT_URL:-ws://livekit:7880}
+      LIVEKIT_API_KEY: ${LIVEKIT_API_KEY:-devkey}
+      LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET:-secret}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      BACKEND_URL: http://backend:8000
+      API_TOKEN: ${API_TOKEN:-dev-token}
+      # Voice models — tune without a code change.
+      # Realtime model is chosen PER TIER in agent.py (mini / 1.5 / 2). Leave this
+      # EMPTY to use that map; set it to pin ALL tiers to one model.
+      OPENAI_REALTIME_MODEL: ${OPENAI_REALTIME_MODEL:-}
+      OPENAI_REALTIME_VOICE: ${OPENAI_REALTIME_VOICE:-marin}
+      # Chained pipeline (budget/premium/flagship when their key is set).
+      AGENT_STT_MODEL: ${AGENT_STT_MODEL:-gpt-4o-transcribe}
+      AGENT_LLM_MODEL: ${AGENT_LLM_MODEL:-gpt-5.4-mini}
+      AGENT_LLM_MODEL_CHEAP: ${AGENT_LLM_MODEL_CHEAP:-gpt-5.4-nano}
+      AGENT_UTILITY_MODEL: ${AGENT_UTILITY_MODEL:-gpt-4o-mini}
+      OPENAI_TTS_VOICE: ${OPENAI_TTS_VOICE:-alloy}
+      # Premium TTS — set a key to light up the premium / flagship tiers.
+      CARTESIA_API_KEY: ${CARTESIA_API_KEY:-}
+      CARTESIA_VOICE: ${CARTESIA_VOICE:-}
+      ELEVENLABS_API_KEY: ${ELEVENLABS_API_KEY:-}
+      ELEVENLABS_VOICE_ID: ${ELEVENLABS_VOICE_ID:-}
+      # Budget tier cascade — set DEEPGRAM_API_KEY to activate (Deepgram STT + Aura-2 TTS).
+      DEEPGRAM_API_KEY: ${DEEPGRAM_API_KEY:-}
+      DEEPGRAM_STT_MODEL: ${DEEPGRAM_STT_MODEL:-nova-3}
+      DEEPGRAM_TTS_MODEL: ${DEEPGRAM_TTS_MODEL:-aura-2-thalia-en}
+    depends_on:
+      - backend
+    profiles: ["voice"]
+
+  # Local LiveKit server — ONLY for fully-local dev without LiveKit Cloud.
+  # The recommended setup (see docs/DEPLOY.md) is hybrid: LiveKit Cloud carries
+  # the WebRTC media (free tier, built-in TURN/TLS, no UDP headaches) and this
+  # container stays off. Start it explicitly with:  --profile voice-local
+  livekit:
+    image: livekit/livekit-server:latest
+    restart: unless-stopped
+    command: --dev --bind 0.0.0.0
+    ports:
+      - "7880:7880"
+      - "7881:7881"
+      - "7882:7882/udp"
+    profiles: ["voice-local"]
+
+volumes:
+  postgres_data:

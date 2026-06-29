@@ -1,0 +1,5 @@
+# Caddy gets the domain from the DOMAIN env var (set in .env / compose).
+# Automatic HTTPS via Let's Encrypt — just point the domain's A record at the VPS.
+{$DOMAIN} {
+	reverse_proxy dashboard:3000
+}

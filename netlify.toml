@@ -1,0 +1,12 @@
+[build]
+  base    = "dashboard"
+  command = "npm run build"
+  publish = ".next"
+
+[[plugins]]
+  package = "@netlify/plugin-nextjs"
+
+[build.environment]
+  NODE_VERSION = "20"
+  # BACKEND_URL_INTERNAL must be set in Netlify UI → Site settings → Environment variables
+  # Value: your cloudflared backend tunnel URL, e.g. https://abc123.trycloudflare.com

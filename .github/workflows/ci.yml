@@ -1,0 +1,41 @@
+name: CI
+
+on:
+  push:
+    branches: ["main", "master"]
+  pull_request:
+    branches: ["main", "master"]
+
+jobs:
+  backend:
+    name: Backend — syntax check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Install backend
+        run: pip install -e ./backend
+      - name: Compile all Python files
+        run: python -m py_compile $(find backend -name '*.py' | grep -v __pycache__)
+      - name: Run pytest
+        run: |
+          pip install pytest pytest-asyncio
+          pytest backend/tests/ -v
+        continue-on-error: false
+
+  dashboard:
+    name: Dashboard — Next.js build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+          cache-dependency-path: dashboard/package-lock.json
+      - name: Install dependencies
+        run: cd dashboard && npm ci
+      - name: Build
+        run: cd dashboard && npm run build
