@@ -8,11 +8,35 @@ on:
 
 jobs:
   backend:
-    name: Backend — syntax check
+    name: Backend — tests
     runs-on: ubuntu-latest
+
+    # The endpoint tests drive the real app against a real database (the same
+    # thing docker-compose provides in dev). Give CI its own throwaway Postgres
+    # instead of skipping those tests.
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: voicesales
+          POSTGRES_PASSWORD: voicesales
+          POSTGRES_DB: voicesales
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U voicesales"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      # The job runs on the runner (not inside a container), so the service is
+      # reachable on localhost via the mapped port — not at the compose hostname.
+      DATABASE_URL: postgresql+psycopg://voicesales:voicesales@localhost:5432/voicesales
+
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.13"
       - name: Install backend
@@ -23,14 +47,13 @@ jobs:
         run: |
           pip install pytest pytest-asyncio
           pytest backend/tests/ -v
-        continue-on-error: false
 
   dashboard:
     name: Dashboard — Next.js build
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: "20"
           cache: "npm"
